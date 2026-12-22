@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <title>MoneySync — Personal Finance OS</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Firebase SDK Compat -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- Top App Bar -->
+  <header class="topbar">
+    <div>
+      <div class="eyebrow">MONEYSYNC</div>
+      <h1 id="pageTitle">🏠 หน้าหลัก</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="themeBtn" class="icon-btn" aria-label="เปลี่ยนธีม">☾</button>
+    </div>
+  </header>
+
+  <main class="main-content">
+    
+    <!-- Tab 1: Dashboard -->
+    <section id="tab-dashboard" class="tab-content active">
+      <div class="month-nav">
+        <button id="monthPrev" aria-label="เดือนก่อนหน้า">‹</button>
+        <span id="monthLabel"></span>
+        <button id="monthNext" aria-label="เดือนถัดไป">›</button>
+      </div>
+
+      <div class="hero">
+        <span class="hero-label">ยอดเงินคงเหลือ (ทุกบัญชี)</span>
+        <strong class="hero-amount" id="totalBalance">฿0.00</strong>
+        <div class="hero-row">
+          <div><span>↑ รายรับเดือนนี้</span><b class="inc" id="incThisMonth">฿0.00</b></div>
+          <div><span>↓ รายจ่ายเดือนนี้</span><b class="exp" id="expThisMonth">฿0.00</b></div>
+        </div>
+        <div class="hero-flow"><span>กระแสเงินสุทธิของเดือน</span><b id="cashFlowNet">฿0.00</b></div>
+      </div>
+
+      <div class="sec">
+        <h2>เพิ่มรายการด่วน</h2>
+        <div class="smart-input-group">
+          <input id="smartInput" placeholder="เช่น ข้าว 60 หรือ เงินเดือน 25000" aria-label="พิมพ์ชื่อรายการและจำนวนเงิน">
+          <button id="smartAddBtn" class="primary">เพิ่ม</button>
+        </div>
+        <div id="smartChips" class="chips"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>Greenway · หาดใหญ่</h2><button type="button" class="icon-btn" data-act="wx-refresh" aria-label="รีเฟรชสภาพอากาศ">↻</button></div>
+        <div id="wxBox" class="wx"><div class="wx-skel" aria-busy="true"></div></div>
+      </div>
+
+      <div class="sec">
+        <h2>บัญชี</h2>
+        <div id="walletList" class="wallet-grid"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>รายจ่ายเดือนนี้</h2><button class="link-btn" data-act="cat-all">ดูทั้งหมด →</button></div>
+        <div id="donutChart"></div>
+      </div>
+
+      <div class="sec">
+        <h2>กระแสเงิน</h2>
+        <div id="flowCompact"></div>
+        <details id="flowDetails" class="flow-details"><summary>ดูผังกระแสเงินเต็ม →</summary><div id="cashFlowChart"></div></details>
+      </div>
+
+      <div class="sec">
+        <h2>สรุปการเงิน</h2>
+        <div id="dashboardInsights"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-head"><h2>รายการล่าสุด</h2><button class="link-btn" onclick="switchTab('history')">ดูทั้งหมด →</button></div>
+        <div id="recentTxList"></div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Add Transaction Form -->
+    <section id="tab-add" class="tab-content">
+      <div class="panel">
+        <div class="sheet-grip"></div>
+        <div class="panel-head"><h2 id="formTxTitle">เพิ่มรายการ</h2><button type="button" id="sheetClose" class="icon-btn" aria-label="ปิด">✕</button></div>
+        <form id="txForm">
+          <input type="hidden" id="txId">
+          <div class="type-switch">
+            <label><input type="radio" name="type" value="expense" checked><span>🔴 รายจ่าย</span></label>
+            <label><input type="radio" name="type" value="income"><span>🟢 รายรับ</span></label>
+          </div>
+          <label>ชื่อรายการ<input id="title" maxlength="80" placeholder="เช่น ค่าอาหาร, เงินเดือน" required></label>
+          <label>จำนวนเงิน (บาท)<input id="amount" type="number" min="0.01" step="0.01" placeholder="เช่น 100" required></label>
+          <label>หมวดหมู่<select id="category"></select></label>
+          <label>บัญชีการเงิน<select id="walletSelect"></select></label>
+          <label>วันที่ทำรายการ<input id="date" type="date" required></label>
+          <label>รายละเอียดเพิ่มเติม<input id="note" maxlength="120" placeholder="ระบุเพิ่มเติม..."></label>
+          <button class="primary" type="submit">บันทึกรายการ</button>
+          <button type="button" id="txDeleteBtn" class="danger-btn hidden">ลบรายการนี้</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Tab 3: History -->
+    <section id="tab-history" class="tab-content">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="history-heading"><h1>ประวัติ</h1><p>ติดตามเงินเข้าออกทั้งหมดของคุณ</p></div>
+          <div class="sub-nav">
+            <button id="viewListBtn" class="active-sub">รายปี/เดือน</button>
+            <button id="viewCalBtn">ปฏิทิน</button>
+          </div>
+        </div>
+
+        <!-- Year Selector & Annual Overview -->
+        <div id="historyListView">
+          <div class="year-selector-bar">
+            <button type="button" class="year-step" id="historyYearPrev" aria-label="ปีก่อน">‹</button>
+            <select id="historyYearSelect" aria-label="เลือกปี"></select>
+            <button type="button" class="year-step" id="historyYearNext" aria-label="ปีถัดไป">›</button>
+          </div>
+
+          <div id="annualOverviewCard" class="annual-summary-card"></div>
+          <div id="monthlyBreakdownList" class="monthly-breakdown-list"></div>
+        </div>
+
+        <!-- Calendar View -->
+        <div id="historyCalView" class="hidden">
+          <div class="cal-header">
+            <button id="prevCalMonth">← เดือนก่อน</button>
+            <h3 id="calMonthTitle">October 2026</h3>
+            <button id="nextCalMonth">เดือนถัดไป →</button>
+          </div>
+          <div class="cal-grid-header">
+            <span>อา</span><span>จ</span><span>อ</span><span>พ</span><span>พฤ</span><span>ศ</span><span>ส</span>
+          </div>
+          <div id="calGrid" class="cal-grid"></div>
+          <div id="calSelectedDayTx" class="cal-day-tx" style="margin-top: 14px;"></div>
+        </div>
+      </div>
+
+      <!-- Advanced Filters & Universal Search -->
+      <div class="panel">
+        <div class="panel-head"><h2>รายการทั้งหมด</h2></div>
+        <div class="history-tools">
+          <input id="searchKeyword" placeholder="⌕  ค้นหารายการ..." aria-label="ค้นหารายการ">
+          <button type="button" id="historyFilterToggle" class="secondary">ตัวกรอง</button>
+        </div>
+        <div id="historyFilterFields" class="filter-grid hidden">
+          <select id="filterType">
+            <option value="all">ทุกประเภท (รายรับ/รายจ่าย)</option>
+            <option value="income">🟢 รายรับ</option>
+            <option value="expense">🔴 รายจ่าย</option>
+          </select>
+          <select id="filterCategory"><option value="all">ทุกหมวดหมู่</option></select>
+          <select id="filterWallet"><option value="all">ทุกบัญชีเงิน</option></select>
+          <div class="date-range-box">
+            <input type="date" id="filterStartDate">
+            <span>ถึง</span>
+            <input type="date" id="filterEndDate">
+          </div>
+        </div>
+        <div id="activeFilterChips" class="history-chips"></div>
+        <div id="filteredTxList" class="tx-list-container" style="margin-top: 14px;"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Analytics -->
+    <section id="tab-analytics" class="tab-content">
+      <div class="seg" id="analyticsSeg" role="tablist">
+        <button data-view="year" class="active-sub" role="tab">📅 รายปี</button>
+        <button data-view="shop" role="tab">👕 กำไรร้านค้า</button>
+      </div>
+      <div id="anaYear">
+      <div class="panel">
+        <div class="panel-head"><h2>วิเคราะห์รายปี & เปรียบเทียบปี</h2></div>
+        <div class="year-selector-bar">
+          <label>ปีเป้าหมาย: <select id="analyticsYearSelect"></select></label>
+          <label>เปรียบเทียบกับปี: <select id="compareYearSelect"></select></label>
+        </div>
+        <div id="comparisonReport" class="comparison-card" style="margin-top: 12px;"></div>
+      </div>
+      </div>
+      <div id="anaShop" class="hidden">
+      <div class="panel">
+        <div class="panel-head"><h2>สรุปกำไร-ขาดทุนร้านค้า</h2></div>
+        <div class="year-selector-bar">
+          <label>ปี<select id="shopYear"></select></label>
+          <label>เดือน<select id="shopMonth"></select></label>
+        </div>
+        <p class="muted-sm" style="margin: 0 0 12px;">ระบบนับให้อัตโนมัติจาก <b>หมวดหมู่</b> หรือ <b>คำในชื่อรายการ</b> เช่น "ลงของ" = ต้นทุนสินค้า, "จัดร้าน/ค่าล็อค" = ค่าตั้งร้าน, "ขาย..." = ยอดขาย (แก้คำได้ที่ด้านล่าง)</p>
+        <div id="shopKpis" class="kpi-grid"></div>
+        <div id="shopInsight" class="insights-box"></div>
+      </div>
+      <div class="panel"><div class="panel-head"><h2>ยอดขาย vs ซื้อสต็อก รายเดือน</h2></div><div id="shopChart"></div></div>
+      <div class="panel"><div class="panel-head"><h2>รายการขายดี</h2></div><div id="shopTopSales"></div></div>
+      <div class="panel"><div class="panel-head"><h2>ซื้อสต็อกมากสุด</h2></div><div id="shopTopStock"></div></div>
+      <div class="panel"><div class="panel-head"><h2>ค่าตั้งร้าน/ค่าขนส่ง ตามรายการ</h2></div><div id="shopTopOther"></div></div>
+      <div class="panel"><div class="panel-head"><h2>วันไหนขายดี</h2></div><div id="shopWeekday"></div></div>
+
+      <details class="panel" id="rulesBox">
+        <summary><b>🔎 คำที่ใช้จับรายการ (แก้ได้)</b></summary>
+        <p class="muted-sm">ถ้าชื่อรายการมีคำเหล่านี้ ระบบจะนับเข้ากลุ่มนั้นให้ แม้เลือกหมวดหมู่อื่นไว้ — คั่นแต่ละคำด้วยเครื่องหมายคอมมา (,)</p>
+        <div class="rules-form">
+          <label>ยอดขาย (รายรับ)<input id="ruleSales"></label>
+          <label>ต้นทุนสินค้า / ลงของ (รายจ่าย)<input id="ruleStock"></label>
+          <label>ค่าตั้งร้าน / ค่าล็อค (รายจ่าย)<input id="ruleSetup"></label>
+          <label>ค่าขนส่ง / แพ็กของ (รายจ่าย)<input id="ruleShip"></label>
+          <div class="backup-actions"><button type="button" id="rulesSaveBtn" class="primary">💾 บันทึกคำค้นหา</button><button type="button" id="rulesResetBtn" class="secondary">↺ คืนค่าเริ่มต้น</button></div>
+        </div>
+      </details>
+
+      <div class="panel">
+        <div class="panel-head"><h2>ลูกหนี้ / เจ้าหนี้</h2></div>
+        <div id="debtSummary"></div>
+        <form id="debtForm" style="margin-top: 12px;">
+          <label>ชื่อลูกค้า / ร้านส่ง<input id="dWho" maxlength="60" required></label>
+          <label>ประเภท<select id="dKind"><option value="receivable">ลูกค้าค้างจ่ายเรา</option><option value="payable">เราค้างจ่ายร้านส่ง</option></select></label>
+          <label>จำนวนเงิน (บาท)<input id="dAmount" type="number" min="0.01" step="0.01" required></label>
+          <label>วันกำหนดชำระ (ไม่บังคับ)<input id="dDue" type="date"></label>
+          <label>หมายเหตุ<input id="dNote" maxlength="120"></label>
+          <button class="primary" type="submit">➕ เพิ่มรายการค้างชำระ</button>
+        </form>
+        <div id="debtList" style="margin-top: 14px;"></div>
+      </div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Settings -->
+    <section id="tab-settings" class="tab-content">
+      
+      <!-- Cloud Sync (Firebase) -->
+      <div class="panel">
+        <div class="panel-head"><h2>Cloud Sync (Firebase)</h2></div>
+        <div class="sync-status-box">
+          <div id="syncStatusText">สถานะ: 🟡 ใช้ข้อมูลในเครื่อง (Offline Mode)</div>
+          <small class="muted-sm">บันทึกลงเครื่องทันที และจะ Auto-Sync ไปยัง Firebase Cloud เมื่อมีการเปลี่ยนแปลงข้อมูล</small>
+          <div id="accountInfo" class="muted-sm"></div>
+        </div>
+        <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap;">
+          <button id="syncNowBtn" class="primary" style="flex:1;">🔄 ซิงค์ข้อมูลเดี๋ยวนี้</button>
+          <button id="pullCloudBtn" class="secondary" style="flex:1;">📥 ดึงข้อมูลล่าสุดจาก Cloud</button>
+          <button id="googleLoginBtn" class="secondary" style="flex-basis:100%;">🔐 ล็อกอินด้วย Google (ซิงค์ข้ามเครื่อง)</button>
+          <button id="logoutBtn" class="secondary hidden" style="flex-basis:100%;">🚪 ออกจากระบบ</button>
+        </div>
+      </div>
+
+      <!-- Budget Management -->
+      <div class="panel">
+        <div class="panel-head"><h2>จัดการงบประมาณ (Budget)</h2></div>
+        <form id="budgetForm" class="row-form">
+          <select id="budgetCategorySelect"></select>
+          <input type="number" id="budgetAmount" min="1" step="0.01" placeholder="งบประมาณ (บาท)" required>
+          <button class="primary" type="submit">ตั้งงบ</button>
+        </form>
+        <div id="budgetProgressList" class="budget-list" style="margin-top: 14px;"></div>
+      </div>
+
+      <!-- Financial Goals -->
+      <div class="panel">
+        <div class="panel-head"><h2>เป้าหมายการเงิน (Goals)</h2></div>
+        <form id="goalForm">
+          <label>ชื่อเป้าหมาย<input id="goalTitle" placeholder="เช่น ซื้อรถ, เงินสำรอง" required></label>
+          <label>จำนวนเงินเป้าหมาย<input id="goalTarget" type="number" min="1" step="0.01" required></label>
+          <label>เก็บได้แล้ว<input id="goalCurrent" type="number" min="0" step="0.01" value="0"></label>
+          <label>วันสิ้นสุดเป้าหมาย<input id="goalDeadline" type="date" required></label>
+          <button class="primary" type="submit">สร้างเป้าหมาย</button>
+        </form>
+        <div id="goalsList" class="goals-grid" style="margin-top: 14px;"></div>
+      </div>
+
+      <!-- Recurring Transactions -->
+      <div class="panel">
+        <div class="panel-head"><h2>รายการประจำ (Recurring)</h2></div>
+        <form id="recurringForm">
+          <label>ชื่อรายการ<input id="recTitle" placeholder="เช่น Netflix, ค่าเช่าห้อง" required></label>
+          <label>จำนวนเงิน<input id="recAmount" type="number" min="0.01" step="0.01" placeholder="จำนวนเงิน" required></label>
+          <label>ประเภท<select id="recType"><option value="expense">รายจ่าย</option><option value="income">รายรับ</option></select></label>
+          <label>หมวดหมู่<select id="recCategory"></select></label>
+          <label>บัญชีการเงิน<select id="recWallet"></select></label>
+          <label>จ่ายทุกวันที่: <input id="recDay" type="number" min="1" max="31" value="15" required></label>
+          <button class="primary" type="submit">เพิ่มรายการประจำ</button>
+        </form>
+        <div id="recurringList" style="margin-top: 14px;"></div>
+      </div>
+
+      <!-- Data Management & Backup -->
+      <div class="panel">
+        <div class="panel-head"><h2>สำรองข้อมูล & ความปลอดภัย</h2></div>
+        <div class="backup-actions">
+          <button id="exportJsonBtn" class="secondary">📥 Export JSON Backup</button>
+          <button id="exportCsvBtn" class="secondary">📄 Export CSV (Excel)</button>
+          <label class="file-upload-btn secondary">
+            📤 Import JSON
+            <input type="file" id="importJsonInput" accept=".json" style="display:none">
+          </label>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Navigation Bar for Mobile UI -->
+  <nav class="bottom-nav" aria-label="เมนูหลัก">
+    <button class="nav-item active" data-tab="dashboard"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span class="nav-label">หน้าแรก</span></button>
+    <button class="nav-item" data-tab="history"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="nav-label">ประวัติ</span></button>
+    <button class="nav-item add-tab-btn" data-tab="add" aria-label="เพิ่มรายการ"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="nav-item" data-tab="analytics"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-9"/></svg><span class="nav-label">วิเคราะห์</span></button>
+    <button class="nav-item" data-tab="settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h9m4 0h5M3 12h3m4 0h11M3 18h13m4 0h5"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span class="nav-label">ตั้งค่า</span></button>
+  </nav>
+
+</div>
+
+<div id="wxSheet" class="wx-sheet" role="dialog" aria-modal="true" aria-label="สภาพอากาศ Greenway หาดใหญ่"><div class="sheet-grip"></div><div id="wxDetail"></div></div>
+<div id="sheetBackdrop" class="sheet-backdrop"></div>
+
+<!-- Toast Notification with Undo -->
+<div id="toast" class="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="undoBtn" class="undo-btn hidden">ย้อนกลับ (Undo)</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
